@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>How AI-Savvy Are You? 🤖</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0f0c29;font-family:'Segoe UI',system-ui,sans-serif}
+  input::placeholder{color:rgba(255,255,255,0.35)}
+  ::-webkit-scrollbar{width:4px}
+  ::-webkit-scrollbar-track{background:rgba(255,255,255,0.05)}
+  ::-webkit-scrollbar-thumb{background:rgba(99,102,241,0.5);border-radius:99px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+const QUESTIONS = [
+  { q: "What is a 'prompt' in the context of AI?", options: ["A pop-up reminder on your screen","An error message from the AI","The instruction or question you give an AI","A monthly subscription payment"], answer: 2, fact: "💬 A prompt is how you talk to AI. The clearer and more detailed your prompt, the better the response!" },
+  { q: "Which company created Claude?", options: ["OpenAI","Google DeepMind","Anthropic","Microsoft"], answer: 2, fact: "🤖 Claude is made by Anthropic — an AI safety company founded in 2021 by former OpenAI researchers!" },
+  { q: "Microsoft Copilot is built into which suite of tools?", options: ["Google Workspace","Adobe Creative Cloud","Salesforce","Microsoft 365"], answer: 3, fact: "💼 Copilot lives inside Word, Excel, Teams, Outlook and more — your AI work buddy is already there!" },
+  { q: "What can Microsoft Copilot do during a Teams meeting?", options: ["Book your next flight","Order your lunch","Summarise notes & capture actions","Translate 100 languages live"], answer: 2, fact: "📝 Copilot can summarise meetings, highlight decisions, and list action items in real time. No more frantic note-taking!" },
+  { q: "Claude is named after which famous scientist?", options: ["Albert Einstein","Claude Monet","Marie Curie","Claude Shannon"], answer: 3, fact: "🧠 Claude Shannon invented information theory — the mathematical foundation of all digital communication. Fitting name!" },
+  { q: "Which AI tool would you use to draft an email directly inside Outlook?", options: ["Claude","ChatGPT","Midjourney","Microsoft Copilot"], answer: 3, fact: "📧 Copilot in Outlook can draft, rewrite, summarise email threads, and even suggest replies. Email, sorted!" },
+  { q: "Which is a real risk when using AI tools like Claude or Copilot at work?", options: ["The AI going rogue overnight","Accidentally sharing confidential data in a prompt","The AI refusing to use capital letters","Running out of internet bandwidth"], answer: 1, fact: "🔒 Always check what you paste into AI tools! Sensitive client or donor data should never go into public AI systems." },
+  { q: "What does 'AI hallucination' mean?", options: ["The AI crashes and needs to restart","The AI becomes overly creative with design","The AI confidently produces false or made-up information","The AI stops responding mid-conversation"], answer: 2, fact: "⚠️ AI hallucination is when an AI states something confidently but it's wrong or made up. Always fact-check important outputs!" },
+  { q: "What should you NEVER include when prompting an AI tool at work?", options: ["Your question or task","A bit of context about your organisation","Confidential donor or beneficiary data","A polite request"], answer: 2, fact: "🔐 Never paste confidential donor, client, or beneficiary data into AI tools. Protect your supporters' privacy at all times!" }
+];
+
+const BADGES = [
+  { min:0, max:2, label:"AI Curious",    emoji:"🌱", color:"#10b981", desc:"Every expert started exactly where you are!" },
+  { min:3, max:4, label:"AI Explorer",   emoji:"🗺️", color:"#3b82f6", desc:"You're finding your feet — keep exploring!" },
+  { min:5, max:6, label:"AI Enthusiast", emoji:"⚡", color:"#8b5cf6", desc:"Seriously impressive — you clearly pay attention!" },
+  { min:7, max:9, label:"AI Pioneer",    emoji:"🚀", color:"#f59e0b", desc:"Are you SURE you're not secretly an AI yourself?!" }
+];
+
+const TIMER = 20;
+const MEDALS = ["🥇","🥈","🥉"];
+const getBadge = s => BADGES.find(b => s >= b.min && s <= b.max);
+
+const PARAMS = new URLSearchParams(window.location.search);
+const BUCKET = PARAMS.get("b");
+const KV = BUCKET ? `https://kvdb.io/${BUCKET}` : null;
+const NEEDS_SETUP = !KV;
+
+async function saveScore(name, score, badge) {
+  if (!KV) return;
+  try {
+    let scores = {};
+    try { const r = await fetch(`${KV}/scores`); const t = await r.text(); if (t && t !== "null" && t !== "") scores = JSON.parse(t); } catch {}
+    scores[name] = { score, badge, ts: Date.now() };
+    await fetch(`${KV}/scores`, { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(scores) });
+  } catch {}
+}
+
+async function loadLB() {
+  if (!KV) return [];
+  try {
+    const r = await fetch(`${KV}/scores`);
+    const t = await r.text();
+    if (!t || t === "null" || t === "") return [];
+    const d = JSON.parse(t);
+    return Object.entries(d).map(([n,v]) => ({ name:n, ...v })).sort((a,b) => b.score - a.score || a.ts - b.ts);
+  } catch { return []; }
+}
+
+async function resetLB() {
+  if (!KV) return;
+  try { await fetch(`${KV}/scores`, { method:"DELETE" }); } catch {}
+}
+
+// Shared styles
+const W = { minHeight:"100vh", background:"linear-gradient(135deg,#0f0c29,#302b63,#24243e)", display:"flex", alignItems:"center", justifyContent:"center", padding:"20px" };
+const cardBase = { background:"rgba(255,255,255,0.07)", backdropFilter:"blur(16px)", borderRadius:"24px", padding:"40px 36px", maxWidth:"500px", width:"100%", border:"1px solid rgba(255,255,255,0.12)", boxShadow:"0 20px 60px rgba(0,0,0,0.4)" };
+const btnBase = { width:"100%", padding:"14px", background:"#6366f1", color:"white", border:"none", borderRadius:"12px", fontSize:"16px", fontWeight:"700", cursor:"pointer" };
+const ghostBtn = { width:"100%", padding:"11px", background:"rgba(255,255,255,0.06)", color:"rgba(255,255,255,0.6)", border:"1px solid rgba(255,255,255,0.12)", borderRadius:"12px", fontSize:"14px", cursor:"pointer", marginTop:"8px" };
+const inputStyle = { width:"100%", padding:"13px 16px", borderRadius:"12px", border:"2px solid rgba(255,255,255,0.18)", background:"rgba(255,255,255,0.09)", color:"white", fontSize:"15px", outline:"none", boxSizing:"border-box", marginBottom:"12px" };
+
+function SetupScreen() {
+  const [bid, setBid] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testOk, setTestOk] = useState(null);
+  const base = window.location.origin + window.location.pathname;
+  const shareLink = bid.trim() ? `${base}?b=${bid.trim()}` : "";
+
+  const testBucket = async () => {
+    if (!bid.trim()) return;
+    setTesting(true); setTestOk(null);
+    try {
+      const r = await fetch(`https://kvdb.io/${bid.trim()}/ping`, { method:"PUT", body:"ok" });
+      setTestOk(r.ok);
+    } catch { setTestOk(false); }
+    setTesting(false);
+  };
+
+  const copy = () => { navigator.clipboard.writeText(shareLink); setCopied(true); setTimeout(() => setCopied(false), 2500); };
+
+  return (
+    <div style={W}>
+      <div style={{...cardBase, maxWidth:"540px"}}>
+        <div style={{textAlign:"center",fontSize:"48px",marginBottom:"6px"}}>🛠️</div>
+        <h2 style={{color:"white",textAlign:"center",fontSize:"22px",fontWeight:"800",margin:"0 0 4px"}}>Host Setup</h2>
+        <p style={{color:"rgba(255,255,255,0.5)",textAlign:"center",fontSize:"13px",marginBottom:"24px"}}>Takes 15 seconds — no account, no email needed!</p>
+
+        <div style={{background:"rgba(255,255,255,0.05)",borderRadius:"14px",padding:"20px",marginBottom:"20px"}}>
+          <p style={{color:"rgba(255,255,255,0.8)",fontSize:"13px",margin:"0 0 14px",fontWeight:"700"}}>3 quick steps to enable the live leaderboard:</p>
+          {[
+            <span>Open <a href="https://kvdb.io" target="_blank" rel="noreferrer" style={{color:"#a5b4fc",fontWeight:"600"}}>kvdb.io ↗</a> in a new tab</span>,
+            <span>Click the big <b style={{color:"white"}}>"Create a new bucket"</b> button</span>,
+            <span>Copy the <b style={{color:"white"}}>Bucket ID</b> shown (e.g. <span style={{fontFamily:"monospace",color:"#a5b4fc"}}>9fBkPxYz</span>) and paste it below</span>
+          ].map((step, i) => (
+            <div key={i} style={{display:"flex",gap:"12px",marginBottom:i<2?"12px":0,alignItems:"flex-start"}}>
+              <span style={{background:"#6366f1",color:"white",borderRadius:"50%",width:"24px",height:"24px",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"12px",fontWeight:"800",flexShrink:0,marginTop:"2px"}}>{i+1}</span>
+              <span style={{color:"rgba(255,255,255,0.75)",fontSize:"13px",lineHeight:1.6}}>{step}</span>
+            </div>
+          ))}
+        </div>
+
+        <input value={bid} onChange={e=>{setBid(e.target.value);setTestOk(null);}} onKeyDown={e=>e.key==="Enter"&&testBucket()} placeholder="Paste your Bucket ID here..." style={inputStyle}/>
+
+        <button onClick={testBucket} disabled={!bid.trim()||testing} style={{...btnBase,background:"rgba(99,102,241,0.3)",border:"1px solid rgba(99,102,241,0.5)",marginBottom:"10px",fontSize:"14px",opacity:bid.trim()?1:0.4}}>
+          {testing ? "Testing..." : testOk===true ? "✅ Bucket verified!" : testOk===false ? "❌ Bucket not found — check the ID" : "Test my Bucket ID"}
+        </button>
+
+        {testOk===true && shareLink && (
+          <div style={{background:"rgba(16,185,129,0.12)",border:"1px solid rgba(16,185,129,0.3)",borderRadius:"12px",padding:"16px",marginBottom:"12px"}}>
+            <p style={{color:"rgba(255,255,255,0.6)",fontSize:"12px",margin:"0 0 6px"}}>🔗 Your team share link — send this to everyone:</p>
+            <p style={{color:"#6ee7b7",fontSize:"11px",wordBreak:"break-all",fontFamily:"monospace",margin:"0 0 10px",lineHeight:1.6}}>{shareLink}</p>
+            <button onClick={copy} style={{padding:"8px 18px",background:copied?"#10b981":"#6366f1",color:"white",border:"none",borderRadius:"8px",fontSize:"13px",fontWeight:"700",cursor:"pointer"}}>
+              {copied ? "Copied! ✅" : "Copy Link 📋"}
+            </button>
+          </div>
+        )}
+
+        <button onClick={()=>{ if(shareLink) window.location.href=shareLink; }} disabled={!testOk} style={{...btnBase,opacity:testOk?1:0.35}}>
+          Launch Quiz as Host 🚀
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  const [screen, setScreen] = useState("welcome");
+  const [name, setName] = useState("");
+  const [cur, setCur] = useState(0);
+  const [answers, setAnswers] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [showFact, setShowFact] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(TIMER);
+  const [lb, setLb] = useState([]);
+  const [lbLoading, setLbLoading] = useState(false);
+  const timerRef = useRef(null);
+  const nameRef = useRef(null);
+
+  useEffect(() => { if (screen==="welcome") setTimeout(()=>nameRef.current&&nameRef.current.focus(),100); }, [screen]);
+
+  useEffect(() => {
+    if (screen!=="quiz" || selected!==null) return;
+    timerRef.current = setInterval(() => {
+      setTimeLeft(t => { if (t<=1){ clearInterval(timerRef.current); handleAnswer(null); return 0; } return t-1; });
+    }, 1000);
+    return () => clearInterval(timerRef.current);
+  }, [screen, cur, selected]);
+
+  if (NEEDS_SETUP) return <SetupScreen/>;
+
+  const handleAnswer = idx => {
+    clearInterval(timerRef.current);
+    setSelected(idx);
+    setShowFact(true);
+    setAnswers(a => [...a, idx===QUESTIONS[cur].answer]);
+  };
+
+  const next = async () => {
+    const isLast = cur+1 >= QUESTIONS.length;
+    setShowFact(false); setSelected(null); setTimeLeft(TIMER);
+    if (isLast) {
+      const fs = [...answers, selected===QUESTIONS[cur].answer].filter(Boolean).length;
+      const b = getBadge(fs);
+      await saveScore(name, fs, `${b.label} ${b.emoji}`);
+      setScreen("result");
+    } else { setCur(c=>c+1); }
+  };
+
+  const openLB = async () => {
+    setLbLoading(true);
+    setLb(await loadLB());
+    setLbLoading(false);
+    setScreen("leaderboard");
+  };
+
+  const q = QUESTIONS[cur];
+  const fs = answers.filter(Boolean).length;
+  const timerPct = (timeLeft/TIMER)*100;
+  const timerColor = timeLeft>10?"#10b981":timeLeft>5?"#f59e0b":"#ef4444";
+
+  if (screen==="welcome") return (
+    <div style={W}>
+      <div style={cardBase}>
+        <div style={{textAlign:"center",fontSize:"60px",marginBottom:"4px"}}>🤖</div>
+        <h1 style={{color:"white",fontSize:"26px",fontWeight:"800",margin:"0 0 6px",textAlign:"center"}}>How AI-Savvy Are You?</h1>
+        <p style={{color:"rgba(255,255,255,0.55)",fontSize:"14px",textAlign:"center",marginBottom:"28px"}}>9 questions · 20 seconds each · Live team leaderboard<br/>Claude &amp; Copilot edition ✨</p>
+        <input ref={nameRef} value={name} onChange={e=>setName(e.target.value)} onKeyDown={e=>e.key==="Enter"&&name.trim()&&setScreen("quiz")} placeholder="Enter your name to begin..." style={inputStyle}/>
+        <button onClick={()=>name.trim()&&setScreen("quiz")} disabled={!name.trim()} style={{...btnBase,opacity:name.trim()?1:0.4}}>Let's Go! 🚀</button>
+        <button onClick={openLB} style={ghostBtn}>View Team Leaderboard 🏆</button>
+      </div>
+    </div>
+  );
+
+  if (screen==="quiz") return (
+    <div style={W}>
+      <div style={{...cardBase,padding:"32px 28px"}}>
+        <div style={{display:"flex",justifyContent:"space-between",marginBottom:"10px"}}>
+          <span style={{color:"rgba(255,255,255,0.6)",fontSize:"13px"}}>Q{cur+1} / {QUESTIONS.length}</span>
+          <span style={{color:"rgba(255,255,255,0.6)",fontSize:"13px"}}>⭐ {answers.filter(Boolean).length} correct</span>
+        </div>
+        <div style={{height:"5px",background:"rgba(255,255,255,0.1)",borderRadius:"99px",marginBottom:"18px"}}>
+          <div style={{height:"100%",borderRadius:"99px",background:"#6366f1",width:`${(cur/QUESTIONS.length)*100}%`,transition:"width 0.4s"}}/>
+        </div>
+        <div style={{display:"flex",justifyContent:"center",marginBottom:"18px"}}>
+          <div style={{position:"relative",width:"56px",height:"56px"}}>
+            <svg width="56" height="56" style={{transform:"rotate(-90deg)"}}>
+              <circle cx="28" cy="28" r="22" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="4"/>
+              <circle cx="28" cy="28" r="22" fill="none" stroke={timerColor} strokeWidth="4"
+                strokeDasharray={`${2*Math.PI*22}`}
+                strokeDashoffset={`${2*Math.PI*22*(1-timerPct/100)}`}
+                style={{transition:"stroke-dashoffset 0.9s linear,stroke 0.3s"}}/>
+            </svg>
+            <span style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",color:"white",fontWeight:"800",fontSize:"16px"}}>{timeLeft}</span>
+          </div>
+        </div>
+        <p style={{color:"white",fontSize:"19px",fontWeight:"700",margin:"0 0 20px",lineHeight:1.4,textAlign:"center"}}>{q.q}</p>
+        <div style={{display:"grid",gap:"9px"}}>
+          {q.options.map((opt,i) => {
+            let bg="rgba(255,255,255,0.06)",border="1px solid rgba(255,255,255,0.1)",icon=null;
+            if (selected!==null) {
+              if (i===q.answer){bg="rgba(16,185,129,0.2)";border="1.5px solid #10b981";icon="✅";}
+              else if (i===selected){bg="rgba(239,68,68,0.2)";border="1.5px solid #ef4444";icon="❌";}
+            }
+            return (
+              <button key={i} onClick={()=>selected===null&&handleAnswer(i)}
+                style={{background:bg,border,borderRadius:"11px",padding:"13px 16px",color:"white",fontSize:"14px",textAlign:"left",cursor:selected===null?"pointer":"default",transition:"all 0.2s",fontFamily:"inherit",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                <span><span style={{opacity:0.4,marginRight:"8px",fontWeight:"700"}}>{"ABCD"[i]}.</span>{opt}</span>
+                {icon&&<span>{icon}</span>}
+              </button>
+            );
+          })}
+        </div>
+        {showFact&&<div style={{marginTop:"14px",background:"rgba(99,102,241,0.2)",border:"1px solid rgba(99,102,241,0.4)",borderRadius:"12px",padding:"14px 16px"}}>
+          <p style={{color:"rgba(255,255,255,0.9)",fontSize:"13px",margin:0,lineHeight:1.55}}>{q.fact}</p>
+        </div>}
+        {showFact&&<button onClick={next} style={{...btnBase,marginTop:"14px"}}>{cur+1<QUESTIONS.length?"Next Question →":"See My Results! 🎉"}</button>}
+      </div>
+    </div>
+  );
+
+  if (screen==="result") {
+    const b = getBadge(fs);
+    return (
+      <div style={W}>
+        <div style={{...cardBase,textAlign:"center"}}>
+          <div style={{fontSize:"60px",marginBottom:"4px"}}>🎉</div>
+          <h1 style={{color:"white",fontSize:"26px",fontWeight:"800",margin:"0 0 4px"}}>{name}, you scored</h1>
+          <div style={{fontSize:"76px",fontWeight:"900",color:"#a5b4fc",lineHeight:1}}>{fs}</div>
+          <div style={{color:"rgba(255,255,255,0.4)",fontSize:"18px",marginBottom:"20px"}}>out of {QUESTIONS.length}</div>
+          <div style={{background:`${b.color}25`,border:`2px solid ${b.color}`,borderRadius:"16px",padding:"18px 24px",marginBottom:"24px"}}>
+            <div style={{fontSize:"32px",marginBottom:"6px"}}>{b.emoji}</div>
+            <div style={{color:"white",fontWeight:"800",fontSize:"20px",marginBottom:"4px"}}>{b.label}</div>
+            <div style={{color:"rgba(255,255,255,0.7)",fontSize:"14px"}}>{b.desc}</div>
+          </div>
+          <button onClick={openLB} style={btnBase}>View Team Leaderboard 🏆</button>
+          <button onClick={()=>{setCur(0);setAnswers([]);setSelected(null);setShowFact(false);setTimeLeft(TIMER);setScreen("welcome");}} style={ghostBtn}>Play Again 🔄</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={W}>
+      <div style={cardBase}>
+        <h1 style={{color:"white",fontSize:"24px",fontWeight:"800",margin:"0 0 4px",textAlign:"center"}}>🏆 Team Leaderboard</h1>
+        <p style={{color:"rgba(255,255,255,0.45)",fontSize:"13px",textAlign:"center",marginBottom:"20px"}}>Live results — updates as teammates finish</p>
+        {lbLoading
+          ? <p style={{color:"rgba(255,255,255,0.5)",textAlign:"center"}}>Loading...</p>
+          : lb.length===0
+            ? <p style={{color:"rgba(255,255,255,0.4)",textAlign:"center",padding:"20px 0"}}>No results yet — be the first! 🚀</p>
+            : <div style={{display:"grid",gap:"8px",maxHeight:"360px",overflowY:"auto"}}>
+              {lb.map((e,i)=>(
+                <div key={i} style={{display:"flex",alignItems:"center",gap:"12px",padding:"13px 16px",background:i===0?"rgba(245,158,11,0.12)":"rgba(255,255,255,0.05)",borderRadius:"12px",border:i===0?"1px solid rgba(245,158,11,0.3)":"1px solid rgba(255,255,255,0.07)"}}>
+                  <span style={{fontSize:"22px",width:"28px",textAlign:"center"}}>{MEDALS[i]||`${i+1}`}</span>
+                  <div style={{flex:1,minWidth:0}}>
+                    <div style={{color:"white",fontWeight:"700",fontSize:"15px",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{e.name}</div>
+                    <div style={{color:"rgba(255,255,255,0.45)",fontSize:"12px"}}>{e.badge}</div>
+                  </div>
+                  <div style={{color:"#a5b4fc",fontWeight:"800",fontSize:"22px"}}>{e.score}<span style={{fontSize:"12px",color:"rgba(255,255,255,0.35)"}}>/{QUESTIONS.length}</span></div>
+                </div>
+              ))}
+            </div>
+        }
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"8px",marginTop:"18px"}}>
+          <button onClick={openLB} style={{padding:"11px",background:"rgba(99,102,241,0.25)",color:"white",border:"1px solid rgba(99,102,241,0.4)",borderRadius:"11px",fontSize:"14px",fontWeight:"600",cursor:"pointer"}}>Refresh 🔄</button>
+          <button onClick={()=>setScreen("welcome")} style={{padding:"11px",background:"#6366f1",color:"white",border:"none",borderRadius:"11px",fontSize:"14px",fontWeight:"600",cursor:"pointer"}}>Back to Quiz</button>
+        </div>
+        <button onClick={async()=>{await resetLB();setLb([]);}} style={{...ghostBtn,color:"rgba(239,68,68,0.6)",borderColor:"rgba(239,68,68,0.2)",fontSize:"12px"}}>Reset Leaderboard</button>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
